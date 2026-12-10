@@ -1,0 +1,15 @@
+
+# ---------- NEXADESK AI THEME ----------
+
+BG = "#070B18"
+SIDEBAR = "#0B1225"
+PANEL = "#101A32"
+CARD = "#111D38"
+BORDER = "#243D70"
+
+PURPLE = "#7857FF"
+CYAN = "#16C8F5"
+
+TEXT = "#EEF3FF"
+MUTED = "#8EA3C8"
+GREEN = "#31E6B0"

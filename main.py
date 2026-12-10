@@ -1,442 +1,281 @@
+from datetime import datetime
+from tkinter import filedialog, messagebox
+from modules.settings import show_settings, load_settings
+from modules.dashboard import DashboardMixin
+from modules.tasks import TasksMixin
+from modules.documents import DocumentsMixin
+from modules.automation import AutomationMixin
+from modules.ai_assistant import AIAssistantMixin
 
-import sys
+import customtkinter as ctk
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPalette, QColor
-from PySide6.QtWidgets import (
-    QApplication,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QMainWindow,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
+from database import (
+    create_tables
 )
 
 
-class NexaDeskApp(QMainWindow):
+# ---------- THEME ----------
+
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("blue")
+
+from modules.theme import (
+    BG, SIDEBAR, PANEL, CARD, BORDER,
+    PURPLE, CYAN, TEXT, MUTED, GREEN
+)
+
+
+class NexaDeskApp(
+    DashboardMixin,
+    TasksMixin,
+    DocumentsMixin,
+    AutomationMixin,
+    AIAssistantMixin,
+    ctk.CTk
+):
 
     def __init__(self):
         super().__init__()
+        self.settings_values = load_settings()
 
-        self.setWindowTitle("NexaDesk AI")
-        self.resize(1100, 720)
-        self.setMinimumSize(850, 560)
+        ctk.set_appearance_mode(
+        self.settings_values["theme"].lower()
+)
 
-        # Detect whether the current Qt system palette is dark.
-        window_color = QApplication.palette().color(
-            QPalette.ColorRole.Window
+        self.title("NexaDesk AI")
+        self.geometry("1350x820")
+        self.minsize(1050, 700)
+        self.configure(fg_color=BG)
+
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        self.create_sidebar()
+        self.create_workspace()
+        self.open_page("Dashboard")
+
+    # ---------- SIDEBAR ----------
+
+    def create_sidebar(self):
+        self.sidebar = ctk.CTkFrame(
+            self,
+            width=215,
+            corner_radius=18,
+            fg_color=SIDEBAR,
+            border_width=1,
+            border_color=BORDER
         )
-        self.is_dark = window_color.lightness() < 128
+        self.sidebar.grid(
+            row=0, column=0,
+            sticky="nsew", padx=(12, 8), pady=12
+        )
+        self.sidebar.grid_propagate(False)
 
-        self.setup_ui()
-        self.apply_theme()
+        ctk.CTkLabel(
+            self.sidebar,
+            text="✦  NexaDesk AI",
+            font=("Segoe UI", 23, "bold"),
+            text_color=TEXT
+        ).pack(padx=15, pady=(30, 4))
 
-    def setup_ui(self):
-        # Main horizontal layout.
-        root_layout = QHBoxLayout()
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
-
-        # Sidebar.
-        self.sidebar = QFrame()
-        self.sidebar.setObjectName("Sidebar")
-        self.sidebar.setFixedWidth(230)
-
-        sidebar_layout = QVBoxLayout(self.sidebar)
-        sidebar_layout.setContentsMargins(18, 24, 18, 20)
-        sidebar_layout.setSpacing(12)
-
-        logo = QLabel("✦  NEXADESK")
-        logo.setObjectName("Logo")
-        sidebar_layout.addWidget(logo)
-
-        subtitle = QLabel("AI WORKSPACE")
-        subtitle.setObjectName("Subtitle")
-        sidebar_layout.addWidget(subtitle)
-
-        sidebar_layout.addSpacing(24)
-
-        self.page_title = QLabel("Dashboard")
-        self.page_title.setObjectName("PageTitle")
+        ctk.CTkLabel(
+            self.sidebar,
+            text="YOUR AI WORKSPACE",
+            font=("Segoe UI", 10, "bold"),
+            text_color=CYAN
+        ).pack(pady=(0, 35))
 
         self.nav_buttons = {}
 
         pages = [
-            ("◈", "Dashboard"),
+            ("⌂", "Dashboard"),
             ("✧", "AI Assistant"),
+            ("▤", "Tasks"),
             ("▤", "Documents"),
-            ("⌘", "Automation"),
-            ("⚙", "Settings"),
+            ("ϟ", "Automation"),
+            ("⚙", "Settings")
         ]
 
-        for symbol, page_name in pages:
-            button = QPushButton(f"{symbol}   {page_name}")
-            button.setObjectName("NavButton")
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setCheckable(True)
-            button.clicked.connect(
-                lambda checked=False, name=page_name:
-                self.change_page(name)
+        for symbol, page in pages:
+            button = ctk.CTkButton(
+                self.sidebar,
+                text=f"   {symbol}    {page}",
+                anchor="w",
+                height=45,
+                corner_radius=10,
+                fg_color="transparent",
+                hover_color="#1C2B50",
+                text_color=MUTED,
+                font=("Segoe UI", 14),
+                command=lambda p=page: self.open_page(p)
             )
+            button.pack(fill="x", padx=12, pady=5)
+            self.nav_buttons[page] = button
 
-            sidebar_layout.addWidget(button)
-            self.nav_buttons[page_name] = button
+        ctk.CTkFrame(
+            self.sidebar,
+            height=1,
+            fg_color=BORDER
+        ).pack(fill="x", padx=18, pady=(25, 15))
 
-        sidebar_layout.addStretch()
+        ctk.CTkLabel(
+            self.sidebar,
+            text="●  SYSTEM ONLINE",
+            text_color=GREEN,
+            font=("Segoe UI", 11, "bold")
+        ).pack(side="bottom", pady=(0, 25))
 
-        version = QLabel("NEXADESK AI  •  v0.1.0")
-        version.setObjectName("Version")
-        sidebar_layout.addWidget(version)
+        ctk.CTkLabel(
+            self.sidebar,
+            text="NexaDesk AI  •  v1.0",
+            text_color=MUTED,
+            font=("Segoe UI", 11)
+        ).pack(side="bottom", pady=8)
 
-        # Main content area.
-        content = QWidget()
-        content.setObjectName("Content")
+    # ---------- WORKSPACE ----------
 
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(32, 28, 32, 28)
-        content_layout.setSpacing(22)
-
-        # Top header.
-        header = QHBoxLayout()
-
-        heading_area = QVBoxLayout()
-        heading_area.setSpacing(5)
-
-        self.page_title.setObjectName("PageTitle")
-        heading_area.addWidget(self.page_title)
-
-        self.page_description = QLabel(
-            "Your intelligent productivity command center."
+    def create_workspace(self):
+        self.workspace = ctk.CTkFrame(
+            self,
+            corner_radius=0,
+            fg_color="transparent"
         )
-        self.page_description.setObjectName("MutedText")
-        heading_area.addWidget(self.page_description)
-
-        header.addLayout(heading_area)
-        header.addStretch()
-
-        self.status_badge = QLabel("●  SYSTEM READY")
-        self.status_badge.setObjectName("StatusBadge")
-        header.addWidget(self.status_badge)
-
-        content_layout.addLayout(header)
-
-        # Welcome banner.
-        banner = QFrame()
-        banner.setObjectName("Banner")
-
-        banner_layout = QVBoxLayout(banner)
-        banner_layout.setContentsMargins(24, 22, 24, 22)
-        banner_layout.setSpacing(10)
-
-        banner_label = QLabel("YOUR WORKSPACE. REIMAGINED.")
-        banner_label.setObjectName("BannerEyebrow")
-
-        banner_title = QLabel("Welcome to NexaDesk AI")
-        banner_title.setObjectName("BannerTitle")
-
-        banner_description = QLabel(
-            "Bring your tasks, documents and automation together "
-            "in one intelligent workspace."
+        self.workspace.grid(
+            row=0, column=1,
+            sticky="nsew", padx=(8, 16), pady=16
         )
-        banner_description.setObjectName("BannerDescription")
-        banner_description.setWordWrap(True)
+        self.workspace.grid_columnconfigure(0, weight=1)
+        self.workspace.grid_rowconfigure(1, weight=1)
 
-        self.start_button = QPushButton("Explore Workspace  →")
-        self.start_button.setObjectName("PrimaryButton")
-        self.start_button.setCursor(
-            Qt.CursorShape.PointingHandCursor
+        self.header = ctk.CTkFrame(
+            self.workspace,
+            fg_color="transparent"
         )
-        self.start_button.clicked.connect(self.explore_workspace)
-
-        banner_layout.addWidget(banner_label)
-        banner_layout.addWidget(banner_title)
-        banner_layout.addWidget(banner_description)
-        banner_layout.addSpacing(8)
-        banner_layout.addWidget(self.start_button, 0, Qt.AlignmentFlag.AlignLeft)
-
-        content_layout.addWidget(banner)
-
-        # Dashboard section.
-        section_title = QLabel("Workspace Overview")
-        section_title.setObjectName("SectionTitle")
-        content_layout.addWidget(section_title)
-
-        cards_layout = QHBoxLayout()
-        cards_layout.setSpacing(16)
-
-        self.create_card(
-            cards_layout, "01", "AI ASSISTANT",
-            "Ready to configure", "Intelligent assistance"
+        self.header.grid(
+            row=0, column=0,
+            sticky="ew", pady=(5, 20)
         )
-        self.create_card(
-            cards_layout, "02", "DOCUMENTS",
-            "No documents yet", "Knowledge workspace"
+        self.header.grid_columnconfigure(0, weight=1)
+
+        self.page_title = ctk.CTkLabel(
+            self.header,
+            text="Welcome to NexaDesk AI",
+            font=("Segoe UI", 27, "bold"),
+            text_color=TEXT
         )
-        self.create_card(
-            cards_layout, "03", "AUTOMATION",
-            "No workflows yet", "Safe task automation"
+        self.page_title.grid(row=0, column=0, sticky="w")
+
+        ctk.CTkLabel(
+            self.header,
+            text="YOUR INTELLIGENT WORKSPACE",
+            font=("Segoe UI", 10, "bold"),
+            text_color=CYAN
+        ).grid(row=1, column=0, sticky="w", pady=(5, 0))
+
+        ctk.CTkLabel(
+            self.header,
+            text="✦  AI POWERED",
+            text_color="#C1B3FF",
+            fg_color="#211B45",
+            corner_radius=12,
+            padx=14, pady=8,
+            font=("Segoe UI", 11, "bold")
+        ).grid(row=0, column=1, rowspan=2, padx=10)
+
+        self.content = ctk.CTkScrollableFrame(
+            self.workspace,
+            fg_color="transparent",
+            corner_radius=0
         )
+        self.content.grid(row=1, column=0, sticky="nsew")
+        self.content.grid_columnconfigure(0, weight=1)
 
-        content_layout.addLayout(cards_layout)
+    # ---------- REUSABLE CARD ----------
 
-        # Activity panel.
-        activity_panel = QFrame()
-        activity_panel.setObjectName("Panel")
 
-        activity_layout = QVBoxLayout(activity_panel)
-        activity_layout.setContentsMargins(20, 18, 20, 18)
-        activity_layout.setSpacing(10)
 
-        activity_title = QLabel("Recent Activity")
-        activity_title.setObjectName("SectionTitle")
+    # ---------- CLEAR CONTENT ----------
 
-        self.activity_message = QLabel(
-            "✦   Your workspace is ready. "
-            "Your activity will appear here as you use the app."
-        )
-        self.activity_message.setObjectName("MutedText")
-        self.activity_message.setWordWrap(True)
+    def clear_content(self):
+        for widget in self.content.winfo_children():
+            widget.destroy()
 
-        activity_layout.addWidget(activity_title)
-        activity_layout.addWidget(self.activity_message)
+    # ---------- NAVIGATION ----------
 
-        content_layout.addWidget(activity_panel)
-        content_layout.addStretch()
-
-        # Assemble the application.
-        root_layout.addWidget(self.sidebar)
-        root_layout.addWidget(content, 1)
-
-        central_widget = QWidget()
-        central_widget.setLayout(root_layout)
-        self.setCentralWidget(central_widget)
-
-        self.change_page("Dashboard")
-
-    def create_card(self, layout, number, title, value, description):
-        card = QFrame()
-        card.setObjectName("DashboardCard")
-
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(18, 18, 18, 18)
-        card_layout.setSpacing(10)
-
-        number_label = QLabel(number)
-        number_label.setObjectName("CardNumber")
-
-        title_label = QLabel(title)
-        title_label.setObjectName("CardTitle")
-
-        value_label = QLabel(value)
-        value_label.setObjectName("CardValue")
-        value_label.setWordWrap(True)
-
-        description_label = QLabel(description)
-        description_label.setObjectName("MutedText")
-        description_label.setWordWrap(True)
-
-        card_layout.addWidget(number_label)
-        card_layout.addWidget(title_label)
-        card_layout.addWidget(value_label)
-        card_layout.addStretch()
-        card_layout.addWidget(description_label)
-
-        layout.addWidget(card, 1)
-
-    def change_page(self, page_name):
-        self.page_title.setText(page_name)
-
-        descriptions = {
-            "Dashboard": "Your intelligent productivity command center.",
-            "AI Assistant": "Your future space for AI-powered assistance.",
-            "Documents": "Your future searchable document workspace.",
-            "Automation": "Your future hub for safe, repeatable workflows.",
-            "Settings": "Configure your NexaDesk experience.",
-        }
-
-        self.page_description.setText(descriptions[page_name])
+    def open_page(self, page):
+        self.ai_screen_active = (page == "AI Assistant")
 
         for name, button in self.nav_buttons.items():
-            button.setChecked(name == page_name)
+            button.configure(
+                fg_color="#28204E" if name == page else "transparent",
+                text_color=TEXT if name == page else MUTED,
+                border_width=1 if name == page else 0,
+                border_color=PURPLE
+            )
 
-        self.activity_message.setText(
-            f"✦   {page_name} selected. "
-            "We will build this module in a future step."
-        )
+        self.clear_content()
 
-    def explore_workspace(self):
-        self.change_page("AI Assistant")
-
-    def apply_theme(self):
-        if self.is_dark:
-            colors = {
-                "window": "#10131B",
-                "sidebar": "#0B0E15",
-                "panel": "#171C28",
-                "card": "#1B2230",
-                "border": "#2B3548",
-                "text": "#F0F3FA",
-                "muted": "#A0ABC0",
-                "accent": "#8B7CFF",
-                "accent_hover": "#A197FF",
-                "selected": "#282442",
-            }
+        if page == "Dashboard":
+            self.show_dashboard()
+        elif page == "Tasks":
+            self.show_tasks()
+        elif page == "Documents":
+            self.show_documents()
+        elif page == "Automation":
+            self.show_automations()
+        elif page == "AI Assistant":
+            self.show_ai_assistant()
+        elif page == "Settings":
+            show_settings(self)
         else:
-            colors = {
-                "window": "#F4F6FC",
-                "sidebar": "#FFFFFF",
-                "panel": "#FFFFFF",
-                "card": "#FFFFFF",
-                "border": "#E0E5F0",
-                "text": "#182033",
-                "muted": "#69758D",
-                "accent": "#6652D9",
-                "accent_hover": "#5140BD",
-                "selected": "#EEEAFE",
-            }
+            self.page_title.configure(text=page)
 
-        self.setStyleSheet(f"""
-            QMainWindow, QWidget#Content {{
-                background-color: {colors['window']};
-                color: {colors['text']};
-                font-family: "Segoe UI";
-                font-size: 10pt;
-            }}
+            panel = ctk.CTkFrame(
+                self.content,
+                fg_color=PANEL,
+                corner_radius=16,
+                border_width=1,
+                border_color=BORDER
+            )
+            panel.grid(row=0, column=0, sticky="nsew", pady=10)
 
-            QFrame#Sidebar {{
-                background-color: {colors['sidebar']};
-                border-right: 1px solid {colors['border']};
-            }}
+            ctk.CTkLabel(
+                panel, text=f"✦  {page}",
+                font=("Segoe UI", 26, "bold"),
+                text_color=TEXT
+            ).pack(pady=(100, 12))
 
-            QLabel#Logo {{
-                color: {colors['accent']};
-                font-size: 19px;
-                font-weight: 800;
-            }}
+            ctk.CTkLabel(
+                panel,
+                text="This workspace is our next milestone.",
+                font=("Segoe UI", 14),
+                text_color=MUTED
+            ).pack(pady=5)
 
-            QLabel#Subtitle, QLabel#Version {{
-                color: {colors['muted']};
-                font-size: 9px;
-                font-weight: 600;
-            }}
+            ctk.CTkButton(
+                panel,
+                text="Back to Dashboard",
+                fg_color=PURPLE,
+                hover_color="#6042D8",
+                command=lambda: self.open_page("Dashboard")
+            ).pack(pady=25)
 
-            QPushButton#NavButton {{
-                background-color: transparent;
-                color: {colors['muted']};
-                border: 1px solid transparent;
-                border-radius: 8px;
-                padding: 12px;
-                text-align: left;
-            }}
+    # ---------- DASHBOARD ----------
 
-            QPushButton#NavButton:hover {{
-                background-color: {colors['panel']};
-                color: {colors['text']};
-            }}
 
-            QPushButton#NavButton:checked {{
-                background-color: {colors['selected']};
-                color: {colors['accent']};
-                border: 1px solid {colors['border']};
-                font-weight: 700;
-            }}
 
-            QLabel#PageTitle {{
-                color: {colors['text']};
-                font-size: 25px;
-                font-weight: 750;
-            }}
+    # ---------- TASK MANAGEMENT ----------
 
-            QLabel#MutedText {{
-                color: {colors['muted']};
-                font-size: 10pt;
-            }}
 
-            QLabel#StatusBadge {{
-                color: {colors['accent']};
-                background-color: {colors['selected']};
-                border: 1px solid {colors['border']};
-                border-radius: 10px;
-                padding: 9px 12px;
-                font-size: 9px;
-                font-weight: 700;
-            }}
 
-            QFrame#Banner {{
-                background-color: {colors['panel']};
-                border: 1px solid {colors['accent']};
-                border-radius: 16px;
-            }}
+    # ---------- DOCUMENTS MANAGER ----------
 
-            QLabel#BannerEyebrow {{
-                color: {colors['accent']};
-                font-size: 9px;
-                font-weight: 800;
-                letter-spacing: 2px;
-            }}
 
-            QLabel#BannerTitle {{
-                color: {colors['text']};
-                font-size: 25px;
-                font-weight: 800;
-            }}
 
-            QLabel#BannerDescription {{
-                color: {colors['muted']};
-                font-size: 11pt;
-            }}
-
-            QPushButton#PrimaryButton {{
-                background-color: {colors['accent']};
-                color: white;
-                border: none;
-                border-radius: 8px;
-                padding: 12px 18px;
-                font-weight: 700;
-            }}
-
-            QPushButton#PrimaryButton:hover {{
-                background-color: {colors['accent_hover']};
-            }}
-
-            QLabel#SectionTitle {{
-                color: {colors['text']};
-                font-size: 15px;
-                font-weight: 750;
-            }}
-
-            QFrame#DashboardCard, QFrame#Panel {{
-                background-color: {colors['card']};
-                border: 1px solid {colors['border']};
-                border-radius: 12px;
-            }}
-
-            QLabel#CardNumber {{
-                color: {colors['accent']};
-                font-size: 12px;
-                font-weight: 800;
-            }}
-
-            QLabel#CardTitle {{
-                color: {colors['muted']};
-                font-size: 9px;
-                font-weight: 800;
-            }}
-
-            QLabel#CardValue {{
-                color: {colors['text']};
-                font-size: 14px;
-                font-weight: 700;
-            }}
-        """)
+    # ---------- AUTOMATION MANAGER ----------
 
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-
-    window = NexaDeskApp()
-    window.show()
-
-    sys.exit(app.exec())
+    create_tables()  # safe: CREATE TABLE IF NOT EXISTS, never drops data
+    app = NexaDeskApp()
+    app.mainloop()
