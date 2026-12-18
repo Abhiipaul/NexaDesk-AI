@@ -6,6 +6,8 @@ from modules.tasks import TasksMixin
 from modules.documents import DocumentsMixin
 from modules.automation import AutomationMixin
 from modules.ai_assistant import AIAssistantMixin
+from modules.nexamail import NexaMailMixin
+from modules.settings import load_settings, show_settings
 
 import customtkinter as ctk
 
@@ -31,6 +33,7 @@ class NexaDeskApp(
     DocumentsMixin,
     AutomationMixin,
     AIAssistantMixin,
+    NexaMailMixin,
     ctk.CTk
 ):
 
@@ -88,13 +91,14 @@ class NexaDeskApp(
         self.nav_buttons = {}
 
         pages = [
-            ("⌂", "Dashboard"),
-            ("✧", "AI Assistant"),
-            ("▤", "Tasks"),
-            ("▤", "Documents"),
-            ("ϟ", "Automation"),
-            ("⚙", "Settings")
-        ]
+                ("⌂", "Dashboard"),
+                ("✧", "AI Assistant"),
+                ("▤", "Tasks"),
+                ("▤", "Documents"),
+                ("ϟ", "Automation"),
+                ("✉", "NexaMail"),
+                ("⚙", "Settings")
+            ]
 
         for symbol, page in pages:
             button = ctk.CTkButton(
@@ -225,6 +229,8 @@ class NexaDeskApp(
             self.show_automations()
         elif page == "AI Assistant":
             self.show_ai_assistant()
+        elif page == "NexaMail":
+            self.show_nexamail()
         elif page == "Settings":
             show_settings(self)
         else:
